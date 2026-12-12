@@ -12,9 +12,6 @@
 				"type": "AzureBlobFSLocation",
 				"folderPath": "complaints/full",
 				"fileSystem": "landing"
-			},
-			"compression": {
-				"type": "ZipDeflate"
 			}
 		}
 	}
