@@ -1,0 +1,21 @@
+{
+	"name": "binaryComplaintsOutput",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "ls_adls_cfpb",
+			"type": "LinkedServiceReference"
+		},
+		"annotations": [],
+		"type": "Binary",
+		"typeProperties": {
+			"location": {
+				"type": "AzureBlobFSLocation",
+				"folderPath": "complaints/full",
+				"fileSystem": "landing"
+			},
+			"compression": {
+				"type": "ZipDeflate"
+			}
+		}
+	}
+}
