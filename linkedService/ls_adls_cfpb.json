@@ -1,0 +1,11 @@
+{
+	"name": "ls_adls_cfpb",
+	"type": "Microsoft.DataFactory/factories/linkedservices",
+	"properties": {
+		"annotations": [],
+		"type": "AzureBlobFS",
+		"typeProperties": {
+			"url": "https://sfab.dfs.core.windows.net/"
+		}
+	}
+}
