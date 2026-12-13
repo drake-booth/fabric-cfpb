@@ -1,0 +1,19 @@
+{
+	"name": "ds_adls_config_json",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "ls_adls_cfpb",
+			"type": "LinkedServiceReference"
+		},
+		"annotations": [],
+		"type": "Json",
+		"typeProperties": {
+			"location": {
+				"type": "AzureBlobFSLocation",
+				"fileName": "fdic_sources.json",
+				"fileSystem": "landing"
+			}
+		},
+		"schema": {}
+	}
+}
