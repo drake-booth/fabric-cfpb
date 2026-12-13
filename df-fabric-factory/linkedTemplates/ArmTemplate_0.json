@@ -356,11 +356,7 @@
 				"type": "Binary",
 				"typeProperties": {
 					"location": {
-						"type": "HttpServerLocation",
-						"relativeUrl": {
-							"value": "@dataset().relative_url",
-							"type": "Expression"
-						}
+						"type": "HttpServerLocation"
 					}
 				}
 			},
@@ -511,8 +507,7 @@
 								"type": "BinarySource",
 								"storeSettings": {
 									"type": "HttpReadSettings",
-									"requestMethod": "GET",
-									"requestTimeout": "00:10:00"
+									"requestMethod": "GET"
 								},
 								"formatSettings": {
 									"type": "BinaryReadSettings"
@@ -530,12 +525,7 @@
 							{
 								"referenceName": "ds_http_cfpb_zip",
 								"type": "DatasetReference",
-								"parameters": {
-									"relative_url": {
-										"value": "@pipeline().parameters.zip_relative_url",
-										"type": "Expression"
-									}
-								}
+								"parameters": {}
 							}
 						],
 						"outputs": [
@@ -1136,6 +1126,38 @@
 						}
 					},
 					{
+						"name": "get_fdic_api_key",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "set_run_date",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:02:00",
+							"retry": 1,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": true,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "GET",
+							"headers": {},
+							"url": {
+								"value": "@concat('https://', pipeline().parameters.key_vault_name, '.vault.azure.net/secrets/', pipeline().parameters.api_key_secret_name, '?api-version=7.4')",
+								"type": "Expression"
+							},
+							"authentication": {
+								"type": "MSI",
+								"resource": "https://vault.azure.net"
+							}
+						}
+					},
+					{
 						"name": "lookup_config",
 						"type": "Lookup",
 						"dependsOn": [
@@ -1208,6 +1230,12 @@
 								"dependencyConditions": [
 									"Succeeded"
 								]
+							},
+							{
+								"activity": "get_fdic_api_key",
+								"dependencyConditions": [
+									"Succeeded"
+								]
 							}
 						],
 						"userProperties": [],
@@ -1216,8 +1244,7 @@
 								"value": "@activity('filter_by_frequency').output.Value",
 								"type": "Expression"
 							},
-							"isSequential": false,
-							"batchCount": 4,
+							"isSequential": true,
 							"activities": [
 								{
 									"name": "copy_fdic_endpoint",
@@ -1228,15 +1255,22 @@
 										"retry": 2,
 										"retryIntervalInSeconds": 60,
 										"secureOutput": false,
-										"secureInput": false
+										"secureInput": true
 									},
 									"userProperties": [],
 									"typeProperties": {
 										"source": {
 											"type": "RestSource",
 											"httpRequestTimeout": "00:05:00",
-											"requestInterval": "00.00:00:00.010",
+											"requestInterval": "00.00:00:01.000",
 											"requestMethod": "GET",
+											"additionalHeaders": {
+												"value": {
+													"value": "@concat('X-Api-Key: ', activity('get_fdic_api_key').output.value)",
+													"type": "Expression"
+												},
+												"type": "Expression"
+											},
 											"paginationRules": {
 												"QueryParameters.offset": "RANGE:0::10000",
 												"EndCondition:$.data": "Empty"
@@ -1365,6 +1399,26 @@
 							},
 							"errorCode": "FDIC_TRANSFORM_FAILED"
 						}
+					},
+					{
+						"name": "fail_api_key",
+						"type": "Fail",
+						"dependsOn": [
+							{
+								"activity": "get_fdic_api_key",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"message": {
+								"value": "@concat('Could not read secret ', pipeline().parameters.api_key_secret_name, ' from Key Vault ', pipeline().parameters.key_vault_name, '. Check the vault name and that the factory has Key Vault Secrets User.')",
+								"type": "Expression"
+							},
+							"errorCode": "FDIC_API_KEY_MISSING"
+						}
 					}
 				],
 				"policy": {
@@ -1379,11 +1433,20 @@
 						"type": "string"
 					},
 					"databricks_job_id": {
-						"type": "string"
+						"type": "string",
+						"defaultValue": "83522020550968"
 					},
 					"lookback_override_days": {
 						"type": "int",
 						"defaultValue": -1
+					},
+					"key_vault_name": {
+						"type": "string",
+						"defaultValue": "kv-fab-1"
+					},
+					"api_key_secret_name": {
+						"type": "string",
+						"defaultValue": "fdic-api-key"
 					}
 				},
 				"variables": {

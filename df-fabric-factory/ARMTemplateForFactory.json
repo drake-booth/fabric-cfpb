@@ -147,8 +147,7 @@
 								"type": "BinarySource",
 								"storeSettings": {
 									"type": "HttpReadSettings",
-									"requestMethod": "GET",
-									"requestTimeout": "00:10:00"
+									"requestMethod": "GET"
 								},
 								"formatSettings": {
 									"type": "BinaryReadSettings"
@@ -166,12 +165,7 @@
 							{
 								"referenceName": "ds_http_cfpb_zip",
 								"type": "DatasetReference",
-								"parameters": {
-									"relative_url": {
-										"value": "@pipeline().parameters.zip_relative_url",
-										"type": "Expression"
-									}
-								}
+								"parameters": {}
 							}
 						],
 						"outputs": [
@@ -720,298 +714,6 @@
 			]
 		},
 		{
-			"name": "[concat(parameters('factoryName'), '/pl_fdic_reference')]",
-			"type": "Microsoft.DataFactory/factories/pipelines",
-			"apiVersion": "2018-06-01",
-			"properties": {
-				"description": "Config-driven FDIC BankFind ingestion. Reads landing/_config/fdic_sources.json, keeps the endpoints whose frequency matches the 'frequency' parameter, copies each endpoint (paged) to landing/fdic/<endpoint>/run_date=<date>/, then triggers the Databricks FDIC job.",
-				"activities": [
-					{
-						"name": "set_run_date",
-						"type": "SetVariable",
-						"dependsOn": [],
-						"policy": {
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"variableName": "run_date",
-							"value": {
-								"value": "@if(empty(pipeline().parameters.run_date), formatDateTime(utcNow(), 'yyyy-MM-dd'), pipeline().parameters.run_date)",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "lookup_config",
-						"type": "Lookup",
-						"dependsOn": [
-							{
-								"activity": "set_run_date",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.00:05:00",
-							"retry": 1,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"source": {
-								"type": "JsonSource",
-								"storeSettings": {
-									"type": "AzureBlobFSReadSettings",
-									"recursive": false,
-									"enablePartitionDiscovery": false
-								},
-								"formatSettings": {
-									"type": "JsonReadSettings"
-								}
-							},
-							"dataset": {
-								"referenceName": "ds_adls_config_json",
-								"type": "DatasetReference",
-								"parameters": {
-									"file_name": "fdic_sources.json"
-								}
-							},
-							"firstRowOnly": false
-						}
-					},
-					{
-						"name": "filter_by_frequency",
-						"type": "Filter",
-						"dependsOn": [
-							{
-								"activity": "lookup_config",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"items": {
-								"value": "@activity('lookup_config').output.value",
-								"type": "Expression"
-							},
-							"condition": {
-								"value": "@or(equals(pipeline().parameters.frequency, 'all'), equals(item().frequency, pipeline().parameters.frequency))",
-								"type": "Expression"
-							}
-						}
-					},
-					{
-						"name": "foreach_endpoint",
-						"type": "ForEach",
-						"dependsOn": [
-							{
-								"activity": "filter_by_frequency",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"items": {
-								"value": "@activity('filter_by_frequency').output.Value",
-								"type": "Expression"
-							},
-							"isSequential": false,
-							"batchCount": 4,
-							"activities": [
-								{
-									"name": "copy_fdic_endpoint",
-									"type": "Copy",
-									"dependsOn": [],
-									"policy": {
-										"timeout": "0.01:00:00",
-										"retry": 2,
-										"retryIntervalInSeconds": 60,
-										"secureOutput": false,
-										"secureInput": false
-									},
-									"userProperties": [],
-									"typeProperties": {
-										"source": {
-											"type": "RestSource",
-											"httpRequestTimeout": "00:05:00",
-											"requestInterval": "00.00:00:00.010",
-											"requestMethod": "GET",
-											"paginationRules": {
-												"QueryParameters.offset": "RANGE:0::10000",
-												"EndCondition:$.data": "Empty"
-											}
-										},
-										"sink": {
-											"type": "JsonSink",
-											"storeSettings": {
-												"type": "AzureBlobFSWriteSettings"
-											},
-											"formatSettings": {
-												"type": "JsonWriteSettings",
-												"filePattern": "setOfObjects"
-											}
-										},
-										"enableStaging": false
-									},
-									"inputs": [
-										{
-											"referenceName": "ds_rest_fdic",
-											"type": "DatasetReference",
-											"parameters": {
-												"relative_url": {
-													"value": "@concat(item().endpoint, '?limit=10000&format=json&sort_by=', item().sort_by, '&sort_order=ASC', if(empty(item().fields), '', concat('&fields=', item().fields)), if(empty(item().filters), '', concat('&filters=', encodeUriComponent(replace(item().filters, '{{since}}', formatDateTime(addDays(variables('run_date'), mul(-1, if(greaterOrEquals(pipeline().parameters.lookback_override_days, 0), pipeline().parameters.lookback_override_days, item().lookback_days))), item().date_format))))))",
-													"type": "Expression"
-												}
-											}
-										}
-									],
-									"outputs": [
-										{
-											"referenceName": "ds_adls_landing_json",
-											"type": "DatasetReference",
-											"parameters": {
-												"folder_path": {
-													"value": "@concat(item().sink_folder, '/run_date=', variables('run_date'))",
-													"type": "Expression"
-												},
-												"file_name": {
-													"value": "@concat(item().endpoint, '.json')",
-													"type": "Expression"
-												}
-											}
-										}
-									]
-								}
-							]
-						}
-					},
-					{
-						"name": "run_databricks_fdic_job",
-						"type": "DatabricksJob",
-						"dependsOn": [
-							{
-								"activity": "foreach_endpoint",
-								"dependencyConditions": [
-									"Succeeded"
-								]
-							}
-						],
-						"policy": {
-							"timeout": "0.02:00:00",
-							"retry": 0,
-							"retryIntervalInSeconds": 30,
-							"secureOutput": false,
-							"secureInput": false
-						},
-						"userProperties": [],
-						"typeProperties": {
-							"jobId": {
-								"value": "@pipeline().parameters.databricks_job_id",
-								"type": "Expression"
-							},
-							"jobParameters": {
-								"run_date": {
-									"value": "@variables('run_date')",
-									"type": "Expression"
-								},
-								"frequency": {
-									"value": "@pipeline().parameters.frequency",
-									"type": "Expression"
-								}
-							}
-						},
-						"linkedServiceName": {
-							"referenceName": "ls_databricks_cfpb",
-							"type": "LinkedServiceReference"
-						}
-					},
-					{
-						"name": "fail_ingest",
-						"type": "Fail",
-						"dependsOn": [
-							{
-								"activity": "foreach_endpoint",
-								"dependencyConditions": [
-									"Failed"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"message": {
-								"value": "@concat('FDIC ingest failed (one or more endpoint copies) for run_date ', variables('run_date'), '. Check the copy_fdic_endpoint runs in Monitor.')",
-								"type": "Expression"
-							},
-							"errorCode": "FDIC_INGEST_FAILED"
-						}
-					},
-					{
-						"name": "fail_transform",
-						"type": "Fail",
-						"dependsOn": [
-							{
-								"activity": "run_databricks_fdic_job",
-								"dependencyConditions": [
-									"Failed"
-								]
-							}
-						],
-						"userProperties": [],
-						"typeProperties": {
-							"message": {
-								"value": "@concat('FDIC Databricks job failed for run_date ', variables('run_date'), '. Open the job run link in the activity output.')",
-								"type": "Expression"
-							},
-							"errorCode": "FDIC_TRANSFORM_FAILED"
-						}
-					}
-				],
-				"policy": {
-					"elapsedTimeMetric": {}
-				},
-				"parameters": {
-					"frequency": {
-						"type": "string",
-						"defaultValue": "weekly"
-					},
-					"run_date": {
-						"type": "string"
-					},
-					"databricks_job_id": {
-						"type": "string"
-					},
-					"lookback_override_days": {
-						"type": "int",
-						"defaultValue": -1
-					}
-				},
-				"variables": {
-					"run_date": {
-						"type": "String"
-					}
-				},
-				"annotations": [
-					"fdic",
-					"reference-data"
-				]
-			},
-			"dependsOn": [
-				"[concat(variables('factoryId'), '/datasets/ds_adls_config_json')]",
-				"[concat(variables('factoryId'), '/linkedServices/ls_databricks_cfpb')]",
-				"[concat(variables('factoryId'), '/datasets/ds_rest_fdic')]",
-				"[concat(variables('factoryId'), '/datasets/ds_adls_landing_json')]"
-			]
-		},
-		{
 			"name": "[concat(parameters('factoryName'), '/binaryComplaintsOutput')]",
 			"type": "Microsoft.DataFactory/factories/datasets",
 			"apiVersion": "2018-06-01",
@@ -1263,11 +965,7 @@
 				"type": "Binary",
 				"typeProperties": {
 					"location": {
-						"type": "HttpServerLocation",
-						"relativeUrl": {
-							"value": "@dataset().relative_url",
-							"type": "Expression"
-						}
+						"type": "HttpServerLocation"
 					}
 				}
 			},
@@ -1401,6 +1099,371 @@
 			},
 			"dependsOn": [
 				"[concat(variables('factoryId'), '/linkedServices/kv_adls')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/pl_fdic_reference')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"description": "Config-driven FDIC BankFind ingestion. Reads landing/_config/fdic_sources.json, keeps the endpoints whose frequency matches the 'frequency' parameter, copies each endpoint (paged) to landing/fdic/<endpoint>/run_date=<date>/, then triggers the Databricks FDIC job.",
+				"activities": [
+					{
+						"name": "set_run_date",
+						"type": "SetVariable",
+						"dependsOn": [],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "run_date",
+							"value": {
+								"value": "@if(empty(pipeline().parameters.run_date), formatDateTime(utcNow(), 'yyyy-MM-dd'), pipeline().parameters.run_date)",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "get_fdic_api_key",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "set_run_date",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:02:00",
+							"retry": 1,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": true,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "GET",
+							"headers": {},
+							"url": {
+								"value": "@concat('https://', pipeline().parameters.key_vault_name, '.vault.azure.net/secrets/', pipeline().parameters.api_key_secret_name, '?api-version=7.4')",
+								"type": "Expression"
+							},
+							"authentication": {
+								"type": "MSI",
+								"resource": "https://vault.azure.net"
+							}
+						}
+					},
+					{
+						"name": "lookup_config",
+						"type": "Lookup",
+						"dependsOn": [
+							{
+								"activity": "set_run_date",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.00:05:00",
+							"retry": 1,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "JsonSource",
+								"storeSettings": {
+									"type": "AzureBlobFSReadSettings",
+									"recursive": false,
+									"enablePartitionDiscovery": false
+								},
+								"formatSettings": {
+									"type": "JsonReadSettings"
+								}
+							},
+							"dataset": {
+								"referenceName": "ds_adls_config_json",
+								"type": "DatasetReference",
+								"parameters": {
+									"file_name": "fdic_sources.json"
+								}
+							},
+							"firstRowOnly": false
+						}
+					},
+					{
+						"name": "filter_by_frequency",
+						"type": "Filter",
+						"dependsOn": [
+							{
+								"activity": "lookup_config",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('lookup_config').output.value",
+								"type": "Expression"
+							},
+							"condition": {
+								"value": "@or(equals(pipeline().parameters.frequency, 'all'), equals(item().frequency, pipeline().parameters.frequency))",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "foreach_endpoint",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "filter_by_frequency",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "get_fdic_api_key",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@activity('filter_by_frequency').output.Value",
+								"type": "Expression"
+							},
+							"isSequential": true,
+							"activities": [
+								{
+									"name": "copy_fdic_endpoint",
+									"type": "Copy",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.01:00:00",
+										"retry": 2,
+										"retryIntervalInSeconds": 60,
+										"secureOutput": false,
+										"secureInput": true
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "RestSource",
+											"httpRequestTimeout": "00:05:00",
+											"requestInterval": "00.00:00:01.000",
+											"requestMethod": "GET",
+											"additionalHeaders": {
+												"value": {
+													"value": "@concat('X-Api-Key: ', activity('get_fdic_api_key').output.value)",
+													"type": "Expression"
+												},
+												"type": "Expression"
+											},
+											"paginationRules": {
+												"QueryParameters.offset": "RANGE:0::10000",
+												"EndCondition:$.data": "Empty"
+											}
+										},
+										"sink": {
+											"type": "JsonSink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings"
+											},
+											"formatSettings": {
+												"type": "JsonWriteSettings",
+												"filePattern": "setOfObjects"
+											}
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "ds_rest_fdic",
+											"type": "DatasetReference",
+											"parameters": {
+												"relative_url": {
+													"value": "@concat(item().endpoint, '?limit=10000&format=json&sort_by=', item().sort_by, '&sort_order=ASC', if(empty(item().fields), '', concat('&fields=', item().fields)), if(empty(item().filters), '', concat('&filters=', encodeUriComponent(replace(item().filters, '{{since}}', formatDateTime(addDays(variables('run_date'), mul(-1, if(greaterOrEquals(pipeline().parameters.lookback_override_days, 0), pipeline().parameters.lookback_override_days, item().lookback_days))), item().date_format))))))",
+													"type": "Expression"
+												}
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "ds_adls_landing_json",
+											"type": "DatasetReference",
+											"parameters": {
+												"folder_path": {
+													"value": "@concat(item().sink_folder, '/run_date=', variables('run_date'))",
+													"type": "Expression"
+												},
+												"file_name": {
+													"value": "@concat(item().endpoint, '.json')",
+													"type": "Expression"
+												}
+											}
+										}
+									]
+								}
+							]
+						}
+					},
+					{
+						"name": "run_databricks_fdic_job",
+						"type": "DatabricksJob",
+						"dependsOn": [
+							{
+								"activity": "foreach_endpoint",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.02:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"jobId": {
+								"value": "@pipeline().parameters.databricks_job_id",
+								"type": "Expression"
+							},
+							"jobParameters": {
+								"run_date": {
+									"value": "@variables('run_date')",
+									"type": "Expression"
+								},
+								"frequency": {
+									"value": "@pipeline().parameters.frequency",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "ls_databricks_cfpb",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "fail_ingest",
+						"type": "Fail",
+						"dependsOn": [
+							{
+								"activity": "foreach_endpoint",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"message": {
+								"value": "@concat('FDIC ingest failed (one or more endpoint copies) for run_date ', variables('run_date'), '. Check the copy_fdic_endpoint runs in Monitor.')",
+								"type": "Expression"
+							},
+							"errorCode": "FDIC_INGEST_FAILED"
+						}
+					},
+					{
+						"name": "fail_transform",
+						"type": "Fail",
+						"dependsOn": [
+							{
+								"activity": "run_databricks_fdic_job",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"message": {
+								"value": "@concat('FDIC Databricks job failed for run_date ', variables('run_date'), '. Open the job run link in the activity output.')",
+								"type": "Expression"
+							},
+							"errorCode": "FDIC_TRANSFORM_FAILED"
+						}
+					},
+					{
+						"name": "fail_api_key",
+						"type": "Fail",
+						"dependsOn": [
+							{
+								"activity": "get_fdic_api_key",
+								"dependencyConditions": [
+									"Failed"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"message": {
+								"value": "@concat('Could not read secret ', pipeline().parameters.api_key_secret_name, ' from Key Vault ', pipeline().parameters.key_vault_name, '. Check the vault name and that the factory has Key Vault Secrets User.')",
+								"type": "Expression"
+							},
+							"errorCode": "FDIC_API_KEY_MISSING"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"frequency": {
+						"type": "string",
+						"defaultValue": "weekly"
+					},
+					"run_date": {
+						"type": "string"
+					},
+					"databricks_job_id": {
+						"type": "string",
+						"defaultValue": "83522020550968"
+					},
+					"lookback_override_days": {
+						"type": "int",
+						"defaultValue": -1
+					},
+					"key_vault_name": {
+						"type": "string",
+						"defaultValue": "kv-fab-1"
+					},
+					"api_key_secret_name": {
+						"type": "string",
+						"defaultValue": "fdic-api-key"
+					}
+				},
+				"variables": {
+					"run_date": {
+						"type": "String"
+					}
+				},
+				"annotations": [
+					"fdic",
+					"reference-data"
+				]
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/ds_adls_config_json')]",
+				"[concat(variables('factoryId'), '/linkedServices/ls_databricks_cfpb')]",
+				"[concat(variables('factoryId'), '/datasets/ds_rest_fdic')]",
+				"[concat(variables('factoryId'), '/datasets/ds_adls_landing_json')]"
 			]
 		}
 	]
