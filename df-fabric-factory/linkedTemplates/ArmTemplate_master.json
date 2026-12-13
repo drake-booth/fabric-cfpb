@@ -7,13 +7,25 @@
 			"metadata": "Data Factory name",
 			"defaultValue": "df-fabric-factory"
 		},
+		"kv_adls_properties_typeProperties_baseUrl": {
+			"type": "string",
+			"defaultValue": "https://kv-fab-1.vault.azure.net/"
+		},
 		"ls_adls_cfpb_properties_typeProperties_url": {
 			"type": "string",
 			"defaultValue": "https://sfab.dfs.core.windows.net/"
 		},
+		"ls_http_cfpb_api_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://www.consumerfinance.gov/"
+		},
 		"ls_http_cfpb_files_properties_typeProperties_url": {
 			"type": "string",
 			"defaultValue": "https://files.consumerfinance.gov/ccdb/complaints.csv.zip"
+		},
+		"ls_rest_fdic_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://api.fdic.gov/banks/"
 		},
 		"containerUri": {
 			"type": "string",
@@ -42,11 +54,20 @@
 					"factoryName": {
 						"value": "[parameters('factoryName')]"
 					},
+					"kv_adls_properties_typeProperties_baseUrl": {
+						"value": "[parameters('kv_adls_properties_typeProperties_baseUrl')]"
+					},
 					"ls_adls_cfpb_properties_typeProperties_url": {
 						"value": "[parameters('ls_adls_cfpb_properties_typeProperties_url')]"
 					},
+					"ls_http_cfpb_api_properties_typeProperties_url": {
+						"value": "[parameters('ls_http_cfpb_api_properties_typeProperties_url')]"
+					},
 					"ls_http_cfpb_files_properties_typeProperties_url": {
 						"value": "[parameters('ls_http_cfpb_files_properties_typeProperties_url')]"
+					},
+					"ls_rest_fdic_properties_typeProperties_url": {
+						"value": "[parameters('ls_rest_fdic_properties_typeProperties_url')]"
 					}
 				}
 			},

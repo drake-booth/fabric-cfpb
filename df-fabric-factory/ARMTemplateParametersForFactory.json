@@ -5,11 +5,20 @@
 		"factoryName": {
 			"value": "df-fabric-factory"
 		},
+		"kv_adls_properties_typeProperties_baseUrl": {
+			"value": "https://kv-fab-1.vault.azure.net/"
+		},
 		"ls_adls_cfpb_properties_typeProperties_url": {
 			"value": "https://sfab.dfs.core.windows.net/"
 		},
+		"ls_http_cfpb_api_properties_typeProperties_url": {
+			"value": "https://www.consumerfinance.gov/"
+		},
 		"ls_http_cfpb_files_properties_typeProperties_url": {
 			"value": "https://files.consumerfinance.gov/ccdb/complaints.csv.zip"
+		},
+		"ls_rest_fdic_properties_typeProperties_url": {
+			"value": "https://api.fdic.gov/banks/"
 		}
 	}
 }
