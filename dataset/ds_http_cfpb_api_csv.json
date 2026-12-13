@@ -1,0 +1,26 @@
+{
+  "name": "ds_http_cfpb_api_csv",
+  "properties": {
+    "description": "CFPB complaints search API in export mode (format=csv): returns every matching complaint in one response, no paging.",
+    "linkedServiceName": {
+      "referenceName": "ls_http_cfpb_api",
+      "type": "LinkedServiceReference"
+    },
+    "parameters": {
+      "relative_url": {
+        "type": "string"
+      }
+    },
+    "annotations": [],
+    "type": "Binary",
+    "typeProperties": {
+      "location": {
+        "type": "HttpServerLocation",
+        "relativeUrl": {
+          "value": "@dataset().relative_url",
+          "type": "Expression"
+        }
+      }
+    }
+  }
+}
