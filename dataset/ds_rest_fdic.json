@@ -1,0 +1,23 @@
+{
+  "name": "ds_rest_fdic",
+  "properties": {
+    "linkedServiceName": {
+      "referenceName": "ls_rest_fdic",
+      "type": "LinkedServiceReference"
+    },
+    "parameters": {
+      "relative_url": {
+        "type": "string"
+      }
+    },
+    "annotations": [],
+    "type": "RestResource",
+    "typeProperties": {
+      "relativeUrl": {
+        "value": "@dataset().relative_url",
+        "type": "Expression"
+      }
+    },
+    "schema": []
+  }
+}
