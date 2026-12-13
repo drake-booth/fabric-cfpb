@@ -1,12 +1,12 @@
 {
-	"name": "ls_rest_fdic",
-	"properties": {
-		"annotations": [],
-		"type": "RestService",
-		"typeProperties": {
-			"url": "https://api.fdic.gov/banks/",
-			"enableServerCertificateValidation": true,
-			"authenticationType": "Anonymous"
-		}
-	}
+  "name": "ls_rest_fdic",
+  "properties": {
+    "annotations": [],
+    "type": "RestService",
+    "typeProperties": {
+      "url": "https://api.fdic.gov/banks/",
+      "enableServerCertificateValidation": true,
+      "authenticationType": "Anonymous"
+    }
+  }
 }
