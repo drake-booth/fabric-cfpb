@@ -1,0 +1,37 @@
+{
+  "name": "ds_adls_landing_zip",
+  "properties": {
+    "description": "A ZIP file in the landing container, read with ZipDeflate so a Copy activity unzips it.",
+    "linkedServiceName": {
+      "referenceName": "ls_adls_cfpb",
+      "type": "LinkedServiceReference"
+    },
+    "parameters": {
+      "folder_path": {
+        "type": "string"
+      },
+      "file_name": {
+        "type": "string"
+      }
+    },
+    "annotations": [],
+    "type": "Binary",
+    "typeProperties": {
+      "location": {
+        "type": "AzureBlobFSLocation",
+        "fileName": {
+          "value": "@dataset().file_name",
+          "type": "Expression"
+        },
+        "folderPath": {
+          "value": "@dataset().folder_path",
+          "type": "Expression"
+        },
+        "fileSystem": "landing"
+      },
+      "compression": {
+        "type": "ZipDeflate"
+      }
+    }
+  }
+}
