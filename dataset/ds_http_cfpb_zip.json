@@ -1,30 +1,30 @@
 {
-  "name": "ds_http_cfpb_zip",
-  "properties": {
-    "description": "The full CFPB complaint database as a ZIP. ZipDeflate makes the Copy activity unzip it in flight.",
-    "linkedServiceName": {
-      "referenceName": "ls_http_cfpb_files",
-      "type": "LinkedServiceReference"
-    },
-    "parameters": {
-      "relative_url": {
-        "type": "string",
-        "defaultValue": "ccdb/complaints.csv.zip"
-      }
-    },
-    "annotations": [],
-    "type": "Binary",
-    "typeProperties": {
-      "location": {
-        "type": "HttpServerLocation",
-        "relativeUrl": {
-          "value": "@dataset().relative_url",
-          "type": "Expression"
-        }
-      },
-      "compression": {
-        "type": "ZipDeflate"
-      }
-    }
-  }
+	"name": "ds_http_cfpb_zip",
+	"properties": {
+		"description": "The full CFPB complaint database as a ZIP. ZipDeflate makes the Copy activity unzip it in flight.",
+		"linkedServiceName": {
+			"referenceName": "ls_http_cfpb_files",
+			"type": "LinkedServiceReference"
+		},
+		"parameters": {
+			"relative_url": {
+				"type": "string",
+				"defaultValue": "ccdb/complaints.csv.zip"
+			}
+		},
+		"annotations": [],
+		"type": "Binary",
+		"typeProperties": {
+			"location": {
+				"type": "HttpServerLocation",
+				"relativeUrl": {
+					"value": "@dataset().relative_url",
+					"type": "Expression"
+				}
+			},
+			"compression": {
+				"type": "ZipDeflate"
+			}
+		}
+	}
 }
