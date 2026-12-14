@@ -1,7 +1,7 @@
 {
 	"name": "pl_fdic_reference",
 	"properties": {
-		"description": "Config-driven FDIC BankFind ingestion. Reads landing/_config/fdic_sources.json, keeps the endpoints whose frequency matches the 'frequency' parameter, copies each endpoint (paged) to landing/fdic/<endpoint>/run_date=<date>/, then triggers the Databricks FDIC job.",
+		"description": "Config-driven FDIC BankFind ingestion. Reads landing/_config/fdic_sources.json, keeps the endpoints whose frequency matches the 'frequency' parameter, copies each endpoint (paged) to landing/fdic/<endpoint>/run_date=<date>/, then triggers the Databricks FDIC job. Paging: the relative URL ends with offset={offset}; the AbsoluteUrl.{offset} rule fills it with 0, 10000, 20000, ... until a page comes back with an empty data array (capped at 1000 requests). full_refresh=true drops the date filters so each selected endpoint is pulled in full.",
 		"activities": [
 			{
 				"name": "set_run_date",
@@ -159,15 +159,15 @@
 									"requestInterval": "00.00:00:01.000",
 									"requestMethod": "GET",
 									"additionalHeaders": {
-										"value": {
-											"value": "@concat('X-Api-Key: ', activity('get_fdic_api_key').output.value)",
+										"X-Api-Key": {
+											"value": "@activity('get_fdic_api_key').output.value",
 											"type": "Expression"
-										},
-										"type": "Expression"
+										}
 									},
 									"paginationRules": {
-										"QueryParameters.offset": "RANGE:0::10000",
-										"EndCondition:$.data": "Empty"
+										"AbsoluteUrl.{offset}": "RANGE:0::10000",
+										"EndCondition:$.data": "Empty",
+										"MaxRequestNumber": "1000"
 									}
 								},
 								"sink": {
@@ -188,7 +188,7 @@
 									"type": "DatasetReference",
 									"parameters": {
 										"relative_url": {
-											"value": "@concat(item().endpoint, '?limit=10000&format=json&sort_by=', item().sort_by, '&sort_order=ASC', if(empty(item().fields), '', concat('&fields=', item().fields)), if(empty(item().filters), '', concat('&filters=', encodeUriComponent(replace(item().filters, '{{since}}', formatDateTime(addDays(variables('run_date'), mul(-1, if(greaterOrEquals(pipeline().parameters.lookback_override_days, 0), pipeline().parameters.lookback_override_days, item().lookback_days))), item().date_format))))))",
+											"value": "@concat(item().endpoint, '?limit=10000&format=json&sort_by=', item().sort_by, '&sort_order=ASC', if(empty(item().fields), '', concat('&fields=', item().fields)), if(or(pipeline().parameters.full_refresh, empty(item().filters)), '', concat('&filters=', encodeUriComponent(replace(item().filters, '{{since}}', formatDateTime(addDays(variables('run_date'), mul(-1, if(greaterOrEquals(pipeline().parameters.lookback_override_days, 0), pipeline().parameters.lookback_override_days, item().lookback_days))), item().date_format))))), '&offset={offset}')",
 											"type": "Expression"
 										}
 									}
@@ -338,6 +338,10 @@
 			"api_key_secret_name": {
 				"type": "string",
 				"defaultValue": "fdic-api-key"
+			},
+			"full_refresh": {
+				"type": "bool",
+				"defaultValue": true
 			}
 		},
 		"variables": {

@@ -299,7 +299,8 @@
 				"defaultValue": "ccdb/complaints.csv.zip"
 			},
 			"databricks_job_id": {
-				"type": "string"
+				"type": "string",
+				"defaultValue": "35724603072152"
 			}
 		},
 		"variables": {
