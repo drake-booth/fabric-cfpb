@@ -1,0 +1,316 @@
+{
+	"name": "pl_cfpb_full_snapshot",
+	"properties": {
+		"description": "Downloads the complete CFPB complaint database ZIP to landing as-is, unzips it inside ADLS (HTTP sources can't be unzipped in flight), deletes the ZIP, then runs the Databricks complaints job in 'full' mode.",
+		"activities": [
+			{
+				"name": "set_snapshot_date",
+				"type": "SetVariable",
+				"dependsOn": [],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "snapshot_date",
+					"value": {
+						"value": "@if(empty(pipeline().parameters.snapshot_date), formatDateTime(utcNow(), 'yyyy-MM-dd'), pipeline().parameters.snapshot_date)",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "download_zip",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "set_snapshot_date",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.03:00:00",
+					"retry": 2,
+					"retryIntervalInSeconds": 120,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "BinarySource",
+						"storeSettings": {
+							"type": "HttpReadSettings",
+							"requestMethod": "GET"
+						},
+						"formatSettings": {
+							"type": "BinaryReadSettings"
+						}
+					},
+					"sink": {
+						"type": "BinarySink",
+						"storeSettings": {
+							"type": "AzureBlobFSWriteSettings"
+						}
+					},
+					"enableStaging": false
+				},
+				"inputs": [
+					{
+						"referenceName": "ds_http_cfpb_zip",
+						"type": "DatasetReference"
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "ds_adls_landing_binary",
+						"type": "DatasetReference",
+						"parameters": {
+							"folder_path": {
+								"value": "@concat('complaints/full/snapshot_date=', variables('snapshot_date'))",
+								"type": "Expression"
+							},
+							"file_name": "complaints.csv.zip"
+						}
+					}
+				]
+			},
+			{
+				"name": "unzip_in_adls",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "download_zip",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.03:00:00",
+					"retry": 2,
+					"retryIntervalInSeconds": 120,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "BinarySource",
+						"storeSettings": {
+							"type": "AzureBlobFSReadSettings",
+							"recursive": false
+						},
+						"formatSettings": {
+							"type": "BinaryReadSettings",
+							"compressionProperties": {
+								"type": "ZipDeflateReadSettings",
+								"preserveZipFileNameAsFolder": false
+							}
+						}
+					},
+					"sink": {
+						"type": "BinarySink",
+						"storeSettings": {
+							"type": "AzureBlobFSWriteSettings"
+						}
+					},
+					"enableStaging": false
+				},
+				"inputs": [
+					{
+						"referenceName": "ds_adls_landing_zip",
+						"type": "DatasetReference",
+						"parameters": {
+							"folder_path": {
+								"value": "@concat('complaints/full/snapshot_date=', variables('snapshot_date'))",
+								"type": "Expression"
+							},
+							"file_name": "complaints.csv.zip"
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "ds_adls_landing_binary",
+						"type": "DatasetReference",
+						"parameters": {
+							"folder_path": {
+								"value": "@concat('complaints/full/snapshot_date=', variables('snapshot_date'))",
+								"type": "Expression"
+							},
+							"file_name": "complaints.csv"
+						}
+					}
+				]
+			},
+			{
+				"name": "delete_zip",
+				"type": "Delete",
+				"dependsOn": [
+					{
+						"activity": "unzip_in_adls",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.00:10:00",
+					"retry": 1,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataset": {
+						"referenceName": "ds_adls_landing_binary",
+						"type": "DatasetReference",
+						"parameters": {
+							"folder_path": {
+								"value": "@concat('complaints/full/snapshot_date=', variables('snapshot_date'))",
+								"type": "Expression"
+							},
+							"file_name": "complaints.csv.zip"
+						}
+					},
+					"enableLogging": false,
+					"storeSettings": {
+						"type": "AzureBlobFSReadSettings",
+						"recursive": false
+					}
+				}
+			},
+			{
+				"name": "run_complaints_job",
+				"type": "DatabricksJob",
+				"dependsOn": [
+					{
+						"activity": "unzip_in_adls",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.04:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"jobId": {
+						"value": "@pipeline().parameters.databricks_job_id",
+						"type": "Expression"
+					},
+					"jobParameters": {
+						"mode": {
+							"value": "full",
+							"type": "Expression"
+						},
+						"run_date": {
+							"value": "@variables('snapshot_date')",
+							"type": "Expression"
+						},
+						"expected_count": {
+							"value": "-1",
+							"type": "Expression"
+						}
+					}
+				},
+				"linkedServiceName": {
+					"referenceName": "ls_databricks_cfpb",
+					"type": "LinkedServiceReference"
+				}
+			},
+			{
+				"name": "fail_download",
+				"type": "Fail",
+				"dependsOn": [
+					{
+						"activity": "download_zip",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"message": {
+						"value": "@concat('CFPB full download failed for snapshot ', variables('snapshot_date'))",
+						"type": "Expression"
+					},
+					"errorCode": "CFPB_FULL_DOWNLOAD_FAILED"
+				}
+			},
+			{
+				"name": "fail_transform",
+				"type": "Fail",
+				"dependsOn": [
+					{
+						"activity": "run_complaints_job",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"message": {
+						"value": "@concat('CFPB complaints job failed (full mode) for snapshot ', variables('snapshot_date'))",
+						"type": "Expression"
+					},
+					"errorCode": "CFPB_TRANSFORM_FAILED"
+				}
+			},
+			{
+				"name": "fail_unzip",
+				"type": "Fail",
+				"dependsOn": [
+					{
+						"activity": "unzip_in_adls",
+						"dependencyConditions": [
+							"Failed"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"message": {
+						"value": "@concat('Unzipping the CFPB snapshot failed for ', variables('snapshot_date'), '. The ZIP is still in landing; rerun the pipeline or unzip it from there.')",
+						"type": "Expression"
+					},
+					"errorCode": "CFPB_UNZIP_FAILED"
+				}
+			}
+		],
+		"parameters": {
+			"snapshot_date": {
+				"type": "string"
+			},
+			"zip_relative_url": {
+				"type": "string",
+				"defaultValue": "ccdb/complaints.csv.zip"
+			},
+			"databricks_job_id": {
+				"type": "string",
+				"defaultValue": "35724603072152"
+			}
+		},
+		"variables": {
+			"snapshot_date": {
+				"type": "String"
+			}
+		},
+		"annotations": [
+			"cfpb",
+			"complaints"
+		]
+	}
+}

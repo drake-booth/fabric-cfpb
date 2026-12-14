@@ -1,0 +1,23 @@
+{
+	"name": "ds_http_cfpb_zip",
+	"properties": {
+		"description": "The full CFPB complaint database ZIP, downloaded as-is (HTTP can't be unzipped in flight; the pipeline unzips it from ADLS).",
+		"linkedServiceName": {
+			"referenceName": "ls_http_cfpb_files",
+			"type": "LinkedServiceReference"
+		},
+		"parameters": {
+			"relative_url": {
+				"type": "string",
+				"defaultValue": "ccdb/complaints.csv.zip"
+			}
+		},
+		"annotations": [],
+		"type": "Binary",
+		"typeProperties": {
+			"location": {
+				"type": "HttpServerLocation"
+			}
+		}
+	}
+}

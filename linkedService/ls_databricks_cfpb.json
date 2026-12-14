@@ -1,0 +1,13 @@
+{
+	"name": "ls_databricks_cfpb",
+	"type": "Microsoft.DataFactory/factories/linkedservices",
+	"properties": {
+		"annotations": [],
+		"type": "AzureDatabricks",
+		"typeProperties": {
+			"domain": "https://adb-7405612900227904.4.azuredatabricks.net",
+			"authentication": "MSI",
+			"workspaceResourceId": "/subscriptions/4bfdba30-7332-4b4e-8bc0-f1dfe751156a/resourceGroups/rg-fabric/providers/Microsoft.Databricks/workspaces/db-fabric"
+		}
+	}
+}

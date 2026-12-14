@@ -1,0 +1,269 @@
+{
+  "name": "pl_cfpb_incremental",
+  "properties": {
+    "description": "Pulls complaints received in [run_date - lookback_days, run_date] from the CFPB search API in export mode (one CSV, no paging) to landing/complaints/incremental/run_date=<date>/complaints.csv, gets the API's count for the same window, then runs the Databricks complaints job in 'incremental' mode. The lookback re-pulls recent days so late narratives and company responses are captured.",
+    "parameters": {
+      "window_end": {
+        "type": "string",
+        "defaultValue": ""
+      },
+      "lookback_days": {
+        "type": "int",
+        "defaultValue": 14
+      },
+      "databricks_job_id": {
+        "type": "string",
+        "defaultValue": ""
+      }
+    },
+    "variables": {
+      "run_date": {
+        "type": "String"
+      },
+      "date_min": {
+        "type": "String"
+      },
+      "date_max": {
+        "type": "String"
+      }
+    },
+    "activities": [
+      {
+        "name": "set_run_date",
+        "type": "SetVariable",
+        "dependsOn": [],
+        "policy": {
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "variableName": "run_date",
+          "value": {
+            "value": "@if(empty(pipeline().parameters.window_end), formatDateTime(utcNow(), 'yyyy-MM-dd'), formatDateTime(pipeline().parameters.window_end, 'yyyy-MM-dd'))",
+            "type": "Expression"
+          }
+        }
+      },
+      {
+        "name": "set_date_min",
+        "type": "SetVariable",
+        "dependsOn": [
+          {
+            "activity": "set_run_date",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "policy": {
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "variableName": "date_min",
+          "value": {
+            "value": "@formatDateTime(addDays(variables('run_date'), mul(-1, pipeline().parameters.lookback_days)), 'yyyy-MM-dd')",
+            "type": "Expression"
+          }
+        }
+      },
+      {
+        "name": "set_date_max",
+        "type": "SetVariable",
+        "dependsOn": [
+          {
+            "activity": "set_date_min",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "policy": {
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "variableName": "date_max",
+          "value": {
+            "value": "@formatDateTime(addDays(variables('run_date'), 1), 'yyyy-MM-dd')",
+            "type": "Expression"
+          }
+        }
+      },
+      {
+        "name": "get_expected_count",
+        "type": "WebActivity",
+        "dependsOn": [
+          {
+            "activity": "set_date_max",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.00:05:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 60,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "method": "GET",
+          "url": {
+            "value": "@concat('https://www.consumerfinance.gov/', 'data-research/consumer-complaints/search/api/v1/?date_received_min=', variables('date_min'), '&date_received_max=', variables('date_max'), '&size=1&no_aggs=true&no_highlight=true')",
+            "type": "Expression"
+          }
+        }
+      },
+      {
+        "name": "copy_api_export",
+        "type": "Copy",
+        "dependsOn": [
+          {
+            "activity": "get_expected_count",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.02:00:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 120,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "source": {
+            "type": "BinarySource",
+            "storeSettings": {
+              "type": "HttpReadSettings",
+              "requestMethod": "GET",
+              "requestTimeout": "00:10:00"
+            },
+            "formatSettings": {
+              "type": "BinaryReadSettings"
+            }
+          },
+          "sink": {
+            "type": "BinarySink",
+            "storeSettings": {
+              "type": "AzureBlobFSWriteSettings"
+            }
+          },
+          "enableStaging": false
+        },
+        "inputs": [
+          {
+            "referenceName": "ds_http_cfpb_api_csv",
+            "type": "DatasetReference",
+            "parameters": {
+              "relative_url": {
+                "value": "@concat('data-research/consumer-complaints/search/api/v1/?date_received_min=', variables('date_min'), '&date_received_max=', variables('date_max'), '&format=csv&no_aggs=true&no_highlight=true&sort=created_date_asc')",
+                "type": "Expression"
+              }
+            }
+          }
+        ],
+        "outputs": [
+          {
+            "referenceName": "ds_adls_landing_binary",
+            "type": "DatasetReference",
+            "parameters": {
+              "folder_path": {
+                "value": "@concat('complaints/incremental/run_date=', variables('run_date'))",
+                "type": "Expression"
+              },
+              "file_name": "complaints.csv"
+            }
+          }
+        ]
+      },
+      {
+        "name": "run_complaints_job",
+        "type": "DatabricksJob",
+        "dependsOn": [
+          {
+            "activity": "copy_api_export",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.04:00:00",
+          "retry": 0,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "linkedServiceName": {
+          "referenceName": "ls_databricks_cfpb",
+          "type": "LinkedServiceReference"
+        },
+        "typeProperties": {
+          "jobId": {
+            "value": "@pipeline().parameters.databricks_job_id",
+            "type": "Expression"
+          },
+          "jobParameters": {
+            "mode": {
+              "value": "incremental",
+              "type": "Expression"
+            },
+            "run_date": {
+              "value": "@variables('run_date')",
+              "type": "Expression"
+            },
+            "expected_count": {
+              "value": "@if(equals(activity('get_expected_count').output.hits.total.relation, 'eq'), string(activity('get_expected_count').output.hits.total.value), '-1')",
+              "type": "Expression"
+            }
+          }
+        }
+      },
+      {
+        "name": "fail_download",
+        "type": "Fail",
+        "dependsOn": [
+          {
+            "activity": "copy_api_export",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "message": {
+            "value": "@concat('CFPB API export failed for ', variables('date_min'), ' to ', variables('date_max'))",
+            "type": "Expression"
+          },
+          "errorCode": "CFPB_API_DOWNLOAD_FAILED"
+        }
+      },
+      {
+        "name": "fail_transform",
+        "type": "Fail",
+        "dependsOn": [
+          {
+            "activity": "run_complaints_job",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "message": {
+            "value": "@concat('CFPB complaints job failed (incremental) for run_date ', variables('run_date'), '. If the error is a row-count mismatch, the API export was incomplete; rerun this window.')",
+            "type": "Expression"
+          },
+          "errorCode": "CFPB_TRANSFORM_FAILED"
+        }
+      }
+    ],
+    "annotations": [
+      "cfpb",
+      "complaints"
+    ]
+  }
+}

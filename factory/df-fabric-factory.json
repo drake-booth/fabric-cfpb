@@ -1,0 +1,16 @@
+{
+	"name": "df-fabric-factory",
+	"properties": {
+		"trustModeClaimForMi": {
+			"value": "Disabled",
+			"editable": true,
+			"isExplicitlySet": false
+		}
+	},
+	"location": "eastus",
+	"identity": {
+		"type": "SystemAssigned",
+		"principalId": "934d1394-7180-4406-b946-8dcd4739bf7d",
+		"tenantId": "7ff6d6a6-033e-4ff7-bac6-25cca6097ebc"
+	}
+}
