@@ -1,0 +1,56 @@
+# Databricks Asset Bundle resource for the FDIC job.
+# Include it from your databricks.yml (see README). Tasks run on serverless compute
+# because no cluster is specified.
+#
+# ADF passes run_date and frequency as job parameters; every notebook reads them
+# as widgets of the same name.
+
+resources:
+  jobs:
+    job_fdic:
+      name: job_fdic
+      max_concurrent_runs: 1
+      parameters:
+        - name: run_date
+          default: ""
+        - name: frequency
+          default: "all"
+        - name: catalog
+          default: "cfpb"
+        - name: landing_root
+          default: "/Volumes/cfpb/bronze/landing"
+        - name: complaints_table
+          default: "cfpb.silver.complaints"
+
+      tasks:
+        - task_key: bronze
+          notebook_task:
+            notebook_path: ../notebooks/fdic/fdic_01_bronze.py
+
+        - task_key: silver_institutions
+          depends_on: [{ task_key: bronze }]
+          notebook_task:
+            notebook_path: ../notebooks/fdic/fdic_02_silver_institutions.py
+
+        - task_key: silver_financials
+          depends_on: [{ task_key: bronze }]
+          notebook_task:
+            notebook_path: ../notebooks/fdic/fdic_03_silver_financials.py
+
+        - task_key: silver_failures_history
+          depends_on: [{ task_key: bronze }]
+          notebook_task:
+            notebook_path: ../notebooks/fdic/fdic_04_silver_failures_history.py
+
+        - task_key: company_match
+          depends_on: [{ task_key: silver_institutions }]
+          notebook_task:
+            notebook_path: ../notebooks/fdic/fdic_05_company_match.py
+
+        - task_key: gold
+          depends_on:
+            - { task_key: company_match }
+            - { task_key: silver_financials }
+            - { task_key: silver_failures_history }
+          notebook_task:
+            notebook_path: ../notebooks/fdic/fdic_06_gold.py
