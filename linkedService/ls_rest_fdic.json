@@ -6,18 +6,7 @@
 		"typeProperties": {
 			"url": "https://api.fdic.gov/banks/",
 			"enableServerCertificateValidation": true,
-			"authenticationType": "Anonymous",
-			"authHeaders": {
-				"X-Api-Key": {
-					"type": "AzureKeyVaultSecret",
-					"store": {
-						"referenceName": "kv_adls",
-						"type": "LinkedServiceReference"
-					},
-					"secretName": "fdic-api-key",
-					"secretVersion": "67dd423618264189a5c34f6d8245c5c6"
-				}
-			}
+			"authenticationType": "Anonymous"
 		}
 	}
 }
